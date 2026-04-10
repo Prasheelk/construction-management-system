@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ConstrucManage | Construction Management System - DBMS CP Project</title>
+    <meta name="description" content="Full-stack Construction Management System demonstrating core DBMS concepts including Triggers, Views, Stored Procedures, Transactions, and more.">
+    <link rel="stylesheet" href="css/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+    <!-- Toast Container -->
+    <div class="toast-container" id="toastContainer"></div>
+
+    <!-- Login Screen -->
+    <div id="loginScreen" class="login-container">
+        <div class="login-card">
+            <div class="login-header">
+                <h1>🏗️ ConstrucManage</h1>
+                <p>Construction Management System</p>
+                <span class="dbms-badge">📊 DBMS CP Project</span>
+            </div>
+            <form id="loginForm">
+                <div class="form-group">
+                    <label>Username</label>
+                    <input type="text" id="username" value="admin" placeholder="Enter username" required>
+                </div>
+                <div class="form-group">
+                    <label>Password</label>
+                    <input type="password" id="password" value="admin123" placeholder="Enter password" required>
+                </div>
+                <div class="form-group">
+                    <label>Role</label>
+                    <select id="userRole">
+                        <option value="Admin">🔧 Administrator</option>
+                        <option value="Engineer">📐 Engineer</option>
+                        <option value="Supervisor">👔 Supervisor</option>
+                    </select>
+                </div>
+                <button type="submit" class="btn-login">Sign In →</button>
+            </form>
+            <p class="demo-hint">Demo credentials: admin / admin123</p>
+        </div>
+    </div>
+
+    <!-- Main Application -->
+    <div id="mainApp" class="main-app" style="display: none;">
+        <!-- Sidebar -->
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <h2>🏗️ ConstrucManage</h2>
+                <span id="userRoleDisplay"></span>
+            </div>
+            <nav class="sidebar-nav">
+                <a href="#" class="nav-item active" data-page="dashboard" id="nav-dashboard">
+                    <span class="nav-icon">📊</span> Dashboard
+                </a>
+                <a href="#" class="nav-item" data-page="projects" id="nav-projects">
+                    <span class="nav-icon">📁</span> Projects
+                </a>
+                <a href="#" class="nav-item" data-page="employees" id="nav-employees">
+                    <span class="nav-icon">👥</span> Employees
+                </a>
+                <a href="#" class="nav-item" data-page="materials" id="nav-materials">
+                    <span class="nav-icon">🧱</span> Materials
+                </a>
+                <a href="#" class="nav-item" data-page="attendance" id="nav-attendance">
+                    <span class="nav-icon">⏰</span> Attendance
+                </a>
+                <a href="#" class="nav-item" data-page="reports" id="nav-reports">
+                    <span class="nav-icon">📈</span> Reports
+                </a>
+                <a href="#" class="nav-item" data-page="sqlDemo" id="nav-sqlDemo">
+                    <span class="nav-icon">💾</span> SQL Concepts
+                </a>
+            </nav>
+            <div class="sidebar-footer">
+                <button id="logoutBtn" class="btn-logout">🚪 Logout</button>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <div class="main-content">
+            <div class="top-bar">
+                <h2 class="page-title" id="pageTitle">Dashboard</h2>
+                <div class="user-info">
+                    <span id="currentUser"></span>
+                    <div class="db-status">
+                        <span class="status-dot" id="dbStatus"></span>
+                        <span id="dbStatusText">Checking DB...</span>
+                    </div>
+                </div>
+            </div>
+            <div id="pageContent" class="page-content"></div>
+        </div>
+    </div>
+
+    <!-- Modal -->
+    <div id="modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="modalTitle">Modal Title</h3>
+                <button class="modal-close" onclick="closeModal()">&times;</button>
+            </div>
+            <div id="modalBody" class="modal-body"></div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="js/app.js"></script>
+    <script src="js/dashboard.js"></script>
+    <script src="js/projects.js"></script>
+    <script src="js/employees.js"></script>
+    <script src="js/materials.js"></script>
+    <script src="js/attendance.js"></script>
+    <script src="js/reports.js"></script>
+    <script src="js/sqlDemo.js"></script>
+</body>
+</html>

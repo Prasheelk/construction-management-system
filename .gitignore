@@ -1,0 +1,26 @@
+# Environment variables (contains passwords)
+.env
+
+# Node modules
+node_modules/
+backend/node_modules/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE files
+.vscode/
+.idea/
+
+# Database files
+*.sqlite
+*.db
+
+# Backup files
+*.backup
+*.bak
