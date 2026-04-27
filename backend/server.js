@@ -423,14 +423,21 @@ app.get('/api/employees/role-distribution', async (req, res) => {
     }
 });
 
-// Employee payroll view
+// Employee payroll view (BUG FIX: was referencing non-existent v_employee_payroll)
 app.get('/api/employees/payroll-summary', async (req, res) => {
     if (!dbConnected) return res.json([]);
     try {
         const rows = await dbQuery('SELECT * FROM v_employee_payroll');
         res.json(rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        // Fallback if view not created yet
+        try {
+            const rows = await dbQuery(`SELECT e.emp_id, e.name, e.role, e.hourly_rate,
+                COUNT(DISTINCT p.pay_date) AS days_worked, COALESCE(SUM(p.total_amount),0) AS total_earnings,
+                p.payment_status FROM Employee e LEFT JOIN Payroll p ON e.emp_id = p.emp_id
+                GROUP BY e.emp_id, e.name, e.role, e.hourly_rate, p.payment_status ORDER BY total_earnings DESC`);
+            res.json(rows);
+        } catch (e2) { res.status(500).json({ error: e2.message }); }
     }
 });
 
@@ -589,13 +596,15 @@ app.get('/api/suppliers', async (req, res) => {
 });
 
 // =====================================================
-// ATTENDANCE ROUTES
+// ATTENDANCE ROUTES (FIXED + ENHANCED)
 // =====================================================
 app.get('/api/attendance/:date', async (req, res) => {
     if (!dbConnected) return res.json([]);
     try {
         const rows = await dbQuery(
-            'SELECT a.*, e.name as emp_name, p.project_name FROM Attendance a JOIN Employee e ON a.emp_id = e.emp_id JOIN Project p ON a.project_id = p.project_id WHERE a.date = ?',
+            `SELECT a.*, e.name as emp_name, e.role as emp_role, p.project_name 
+             FROM Attendance a JOIN Employee e ON a.emp_id = e.emp_id 
+             JOIN Project p ON a.project_id = p.project_id WHERE a.date = ?`,
             [req.params.date]
         );
         res.json(rows);
@@ -604,20 +613,86 @@ app.get('/api/attendance/:date', async (req, res) => {
     }
 });
 
+// FIX: Added status field, check_in/out times, remarks
 app.post('/api/attendance', async (req, res) => {
     if (!dbConnected) return res.json({ message: 'Attendance recorded (Demo Mode)' });
     try {
-        const { emp_id, project_id, date, hours_worked, overtime_hours } = req.body;
+        const { emp_id, project_id, date, hours_worked, overtime_hours, status, check_in_time, check_out_time, remarks } = req.body;
         await pool.execute(
-            `INSERT INTO Attendance (emp_id, project_id, date, hours_worked, overtime_hours) 
-             VALUES (?, ?, ?, ?, ?)
+            `INSERT INTO Attendance (emp_id, project_id, date, status, hours_worked, overtime_hours, check_in_time, check_out_time, remarks) 
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE 
-                hours_worked = VALUES(hours_worked),
-                overtime_hours = VALUES(overtime_hours),
-                project_id = VALUES(project_id)`,
-            [emp_id, project_id, date, hours_worked, overtime_hours || 0]
+                hours_worked = VALUES(hours_worked), overtime_hours = VALUES(overtime_hours),
+                project_id = VALUES(project_id), status = VALUES(status),
+                check_in_time = VALUES(check_in_time), check_out_time = VALUES(check_out_time),
+                remarks = VALUES(remarks)`,
+            [emp_id, project_id, date, status || 'Present', hours_worked, overtime_hours || 0, check_in_time || null, check_out_time || null, remarks || null]
         );
         res.json({ message: 'Attendance recorded. Payroll auto-calculated via trigger.' });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// FIX Bug#2: DELETE attendance record
+app.delete('/api/attendance/:id', async (req, res) => {
+    if (!dbConnected) return res.json({ message: 'Attendance deleted (Demo Mode)' });
+    try {
+        await pool.execute('DELETE FROM Attendance WHERE attendance_id = ?', [req.params.id]);
+        res.json({ message: 'Attendance deleted. Payroll record also removed.' });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// NEW: Attendance summary view
+app.get('/api/attendance-summary', async (req, res) => {
+    if (!dbConnected) return res.json([]);
+    try {
+        const rows = await dbQuery('SELECT * FROM v_attendance_summary');
+        res.json(rows);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// NEW: Absent employees for a date (NOT EXISTS)
+app.get('/api/attendance-absent/:date', async (req, res) => {
+    if (!dbConnected) return res.json([]);
+    try {
+        const rows = await dbQuery(
+            `SELECT e.emp_id, e.name, e.role, e.department FROM Employee e 
+             WHERE NOT EXISTS (SELECT 1 FROM Attendance a WHERE a.emp_id = e.emp_id AND a.date = ?)`,
+            [req.params.date]
+        );
+        res.json(rows);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// NEW: Attendance history for employee
+app.get('/api/attendance-history/:empId', async (req, res) => {
+    if (!dbConnected) return res.json([]);
+    try {
+        const rows = await dbQuery(
+            `SELECT a.*, p.project_name FROM Attendance a 
+             JOIN Project p ON a.project_id = p.project_id 
+             WHERE a.emp_id = ? ORDER BY a.date DESC LIMIT 30`,
+            [req.params.empId]
+        );
+        res.json(rows);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// NEW: Daily attendance report view
+app.get('/api/attendance-daily-report', async (req, res) => {
+    if (!dbConnected) return res.json([]);
+    try {
+        const rows = await dbQuery('SELECT * FROM v_daily_attendance_report LIMIT 30');
+        res.json(rows);
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
@@ -908,7 +983,14 @@ app.get('/api/reports/employee-payroll', async (req, res) => {
         const rows = await dbQuery('SELECT * FROM v_employee_payroll ORDER BY total_earnings DESC');
         res.json(rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        // Fallback query if view missing
+        try {
+            const rows = await dbQuery(`SELECT e.emp_id, e.name, e.role, e.hourly_rate,
+                COUNT(DISTINCT p.pay_date) AS days_worked, COALESCE(SUM(p.total_amount),0) AS total_earnings,
+                p.payment_status FROM Employee e LEFT JOIN Payroll p ON e.emp_id = p.emp_id
+                GROUP BY e.emp_id, e.name, e.role, e.hourly_rate, p.payment_status ORDER BY total_earnings DESC`);
+            res.json(rows);
+        } catch (e2) { res.status(500).json({ error: e2.message }); }
     }
 });
 
@@ -931,6 +1013,159 @@ app.get('/api/reports/material-consumption', async (req, res) => {
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
+});
+
+// =====================================================
+// NEW SQL CONCEPT DEMO ROUTES
+// =====================================================
+
+// CURSOR demo (batch payroll)
+app.get('/api/sql/cursor-demo', async (req, res) => {
+    if (!dbConnected) return res.json({ data: [{ message: 'Demo: CURSOR iterates over employees to batch-process payroll' }] });
+    try {
+        const [rows] = await pool.query('CALL sp_batch_payroll_process(3, 2024, @cnt, @amt)');
+        const [out] = await pool.query('SELECT @cnt AS processed, @amt AS total');
+        res.json({ data: rows[0] || [], outParams: out[0] });
+    } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// CTE demo
+app.get('/api/sql/cte-demo', async (req, res) => {
+    if (!dbConnected) return res.json({ data: [{ message: 'Demo: CTE provides readable sub-result-sets' }] });
+    try {
+        const data = await dbQuery(`
+            WITH emp_stats AS (
+                SELECT e.emp_id, e.name, e.role, COUNT(a.attendance_id) AS days,
+                    COALESCE(SUM(a.hours_worked),0) AS hours
+                FROM Employee e LEFT JOIN Attendance a ON e.emp_id = a.emp_id
+                GROUP BY e.emp_id, e.name, e.role
+            ), ranked AS (
+                SELECT *, RANK() OVER (ORDER BY hours DESC) AS hrs_rank FROM emp_stats
+            )
+            SELECT * FROM ranked ORDER BY hrs_rank`);
+        res.json({ data });
+    } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// UNION demo
+app.get('/api/sql/union-demo', async (req, res) => {
+    if (!dbConnected) return res.json({ data: [{ message: 'Demo: UNION combines result sets' }] });
+    try {
+        const data = await dbQuery(`
+            SELECT 'PROJECT' AS type, project_name AS name, CAST(budget AS CHAR) AS value FROM Project
+            UNION ALL
+            SELECT 'EMPLOYEE', name, CAST(hourly_rate AS CHAR) FROM Employee
+            UNION ALL
+            SELECT 'MATERIAL', name, CAST(current_stock AS CHAR) FROM Material
+            ORDER BY type, name`);
+        res.json({ data });
+    } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// EXISTS / NOT EXISTS demo
+app.get('/api/sql/exists-demo', async (req, res) => {
+    if (!dbConnected) return res.json({ withAttendance: [], withoutAttendance: [] });
+    try {
+        const withAtt = await dbQuery(`SELECT e.emp_id, e.name, e.role FROM Employee e
+            WHERE EXISTS (SELECT 1 FROM Attendance a WHERE a.emp_id = e.emp_id)`);
+        const withoutAtt = await dbQuery(`SELECT e.emp_id, e.name, e.role FROM Employee e
+            WHERE NOT EXISTS (SELECT 1 FROM Attendance a WHERE a.emp_id = e.emp_id)`);
+        res.json({ withAttendance: withAtt, withoutAttendance: withoutAtt });
+    } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// ANY/ALL demo
+app.get('/api/sql/any-all-demo', async (req, res) => {
+    if (!dbConnected) return res.json({ anyResult: [], allResult: [] });
+    try {
+        const anyR = await dbQuery(`SELECT emp_id, name, role, hourly_rate FROM Employee
+            WHERE hourly_rate > ANY (SELECT hourly_rate FROM Employee WHERE role='Worker') AND role != 'Worker'`);
+        const allR = await dbQuery(`SELECT emp_id, name, role, hourly_rate FROM Employee
+            WHERE hourly_rate > ALL (SELECT hourly_rate FROM Employee WHERE role='Worker') AND role != 'Worker'`);
+        res.json({ anyResult: anyR, allResult: allR });
+    } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// String Functions demo
+app.get('/api/sql/string-functions', async (req, res) => {
+    if (!dbConnected) return res.json({ data: [{ message: 'Demo mode' }] });
+    try {
+        const data = await dbQuery(`SELECT emp_id, name, UPPER(name) AS upper_name, LOWER(name) AS lower_name,
+            LENGTH(name) AS name_length, REVERSE(name) AS reversed,
+            CONCAT(LPAD(emp_id,5,'0'),'-',UPPER(SUBSTRING(role,1,3))) AS emp_code,
+            SUBSTRING(name, 1, LOCATE(' ', name)-1) AS first_name
+            FROM Employee ORDER BY emp_id`);
+        res.json({ data });
+    } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// UDF demo
+app.get('/api/sql/udf-demo', async (req, res) => {
+    if (!dbConnected) return res.json({ data: [{ message: 'Demo mode' }] });
+    try {
+        const data = await dbQuery(`SELECT e.emp_id, e.name, e.hourly_rate,
+            fn_calc_gross_pay(e.hourly_rate, 8, 2) AS sample_gross_pay,
+            fn_employee_label(e.emp_id) AS employee_label,
+            fn_format_inr(e.hourly_rate * 8 * 22) AS monthly_salary_formatted
+            FROM Employee e ORDER BY e.emp_id`);
+        res.json({ data });
+    } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// Audit Log
+app.get('/api/sql/audit-log', async (req, res) => {
+    if (!dbConnected) return res.json({ data: [], summary: [] });
+    try {
+        const data = await dbQuery('SELECT * FROM Audit_Log ORDER BY changed_at DESC LIMIT 50');
+        const summary = await dbQuery(`SELECT table_name, operation, COUNT(*) AS cnt
+            FROM Audit_Log GROUP BY table_name, operation ORDER BY cnt DESC`);
+        res.json({ data, summary });
+    } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// CROSS JOIN demo
+app.get('/api/sql/cross-join-demo', async (req, res) => {
+    if (!dbConnected) return res.json({ data: [{ message: 'Demo mode' }] });
+    try {
+        const data = await dbQuery(`SELECT e.name AS employee, p.project_name AS project,
+            CASE WHEN pa.emp_id IS NOT NULL THEN 'Assigned' ELSE 'Not Assigned' END AS status
+            FROM Employee e CROSS JOIN Project p
+            LEFT JOIN Project_Assignment pa ON e.emp_id = pa.emp_id AND p.project_id = pa.project_id
+            ORDER BY e.name, p.project_name LIMIT 50`);
+        res.json({ data });
+    } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// DCL demo (read-only, shows concepts)
+app.get('/api/sql/dcl-demo', async (req, res) => {
+    res.json({
+        concepts: [
+            { command: 'GRANT SELECT ON construction_db.* TO \'engineer\'@\'localhost\';', description: 'Give read access to engineer role' },
+            { command: 'GRANT INSERT, UPDATE ON Attendance TO \'supervisor\'@\'localhost\';', description: 'Supervisors can manage attendance' },
+            { command: 'REVOKE DELETE ON Project FROM \'engineer\'@\'localhost\';', description: 'Prevent engineers from deleting projects' },
+            { command: 'GRANT EXECUTE ON PROCEDURE sp_low_stock_report TO \'supervisor\'@\'localhost\';', description: 'Allow procedure execution' },
+            { command: 'SHOW GRANTS FOR CURRENT_USER();', description: 'View current user privileges' }
+        ],
+        note: 'DCL commands (GRANT/REVOKE) require admin privileges. Shown here for demonstration.'
+    });
+});
+
+// ALTER TABLE demo (read-only, shows what was done)
+app.get('/api/sql/alter-table-demo', async (req, res) => {
+    if (!dbConnected) return res.json({ data: [{ message: 'Demo mode' }] });
+    try {
+        const empCols = await dbQuery('DESCRIBE Employee');
+        const projCols = await dbQuery('DESCRIBE Project');
+        res.json({
+            alterStatements: [
+                'ALTER TABLE Employee ADD COLUMN email VARCHAR(100) DEFAULT NULL AFTER contact;',
+                'ALTER TABLE Employee ADD COLUMN department VARCHAR(50) DEFAULT \'General\' AFTER role;',
+                'ALTER TABLE Project ADD COLUMN priority ENUM(\'Low\',\'Medium\',\'High\',\'Critical\') DEFAULT \'Medium\';',
+                'ALTER TABLE Project ADD COLUMN completion_percentage DECIMAL(5,2) DEFAULT 0;'
+            ],
+            employeeColumns: empCols, projectColumns: projCols
+        });
+    } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
 // =====================================================

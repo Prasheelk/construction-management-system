@@ -1,7 +1,8 @@
 -- =====================================================
 -- Construction Management System - Database Schema
 -- DBMS CP Project | MySQL 8.0+
--- Demonstrates: DDL, Constraints, Normalization (3NF)
+-- Demonstrates: DDL, Constraints, Normalization (3NF),
+--   ALTER TABLE, Audit Logging
 -- =====================================================
 
 DROP DATABASE IF EXISTS construction_db;
@@ -99,15 +100,20 @@ CREATE TABLE Material_Usage (
 
 -- =====================================================
 -- 7. Attendance Table
--- Demonstrates: UNIQUE compound key, CHECK, CASCADE
+-- Demonstrates: UNIQUE compound key, CHECK, CASCADE,
+--   ENUM for status
 -- =====================================================
 CREATE TABLE Attendance (
     attendance_id INT PRIMARY KEY AUTO_INCREMENT,
     emp_id INT NOT NULL,
     project_id INT NOT NULL,
     date DATE NOT NULL,
+    status ENUM('Present', 'Absent', 'Half-Day', 'Leave') DEFAULT 'Present',
     hours_worked DECIMAL(4,2) CHECK (hours_worked >= 0 AND hours_worked <= 24),
     overtime_hours DECIMAL(4,2) DEFAULT 0 CHECK (overtime_hours >= 0 AND overtime_hours <= 12),
+    check_in_time TIME DEFAULT NULL,
+    check_out_time TIME DEFAULT NULL,
+    remarks VARCHAR(255) DEFAULT NULL,
     FOREIGN KEY (emp_id) REFERENCES Employee(emp_id)
         ON DELETE CASCADE ON UPDATE CASCADE,
     FOREIGN KEY (project_id) REFERENCES Project(project_id)
@@ -125,6 +131,8 @@ CREATE TABLE Payroll (
     pay_date DATE NOT NULL,
     hours_regular DECIMAL(6,2) DEFAULT 0,
     hours_overtime DECIMAL(6,2) DEFAULT 0,
+    gross_amount DECIMAL(12,2) DEFAULT 0 CHECK (gross_amount >= 0),
+    deductions DECIMAL(12,2) DEFAULT 0,
     total_amount DECIMAL(12,2) DEFAULT 0 CHECK (total_amount >= 0),
     payment_status ENUM('Pending', 'Paid') DEFAULT 'Pending',
     FOREIGN KEY (emp_id) REFERENCES Employee(emp_id)
@@ -161,16 +169,71 @@ CREATE TABLE Material_Supply (
 );
 
 -- =====================================================
+-- 11. Audit_Log Table (NEW)
+-- Demonstrates: Audit Trail, triggered logging
+-- Tracks all INSERT/UPDATE/DELETE across tables
+-- =====================================================
+CREATE TABLE Audit_Log (
+    log_id INT PRIMARY KEY AUTO_INCREMENT,
+    table_name VARCHAR(50) NOT NULL,
+    operation ENUM('INSERT', 'UPDATE', 'DELETE') NOT NULL,
+    record_id INT NOT NULL,
+    old_values JSON DEFAULT NULL,
+    new_values JSON DEFAULT NULL,
+    changed_by VARCHAR(100) DEFAULT 'SYSTEM',
+    changed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    description VARCHAR(500) DEFAULT NULL
+);
+
+-- =====================================================
+-- 12. Attendance_Summary Table (NEW - Derived/Rollup)
+-- Demonstrates: Summary/Rollup table, monthly aggregation
+-- =====================================================
+CREATE TABLE Attendance_Summary (
+    summary_id INT PRIMARY KEY AUTO_INCREMENT,
+    emp_id INT NOT NULL,
+    summary_month INT NOT NULL,
+    summary_year INT NOT NULL,
+    total_present INT DEFAULT 0,
+    total_absent INT DEFAULT 0,
+    total_half_days INT DEFAULT 0,
+    total_leaves INT DEFAULT 0,
+    total_hours DECIMAL(8,2) DEFAULT 0,
+    total_overtime DECIMAL(8,2) DEFAULT 0,
+    attendance_percentage DECIMAL(5,2) DEFAULT 0,
+    last_updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (emp_id) REFERENCES Employee(emp_id)
+        ON DELETE CASCADE ON UPDATE CASCADE,
+    UNIQUE KEY unique_monthly_summary (emp_id, summary_month, summary_year)
+);
+
+-- =====================================================
+-- ALTER TABLE Demonstrations (DDL)
+-- Shows: ADD COLUMN, MODIFY COLUMN, ADD INDEX
+-- =====================================================
+ALTER TABLE Employee ADD COLUMN email VARCHAR(100) DEFAULT NULL AFTER contact;
+ALTER TABLE Employee ADD COLUMN department VARCHAR(50) DEFAULT 'General' AFTER role;
+ALTER TABLE Project ADD COLUMN priority ENUM('Low', 'Medium', 'High', 'Critical') DEFAULT 'Medium' AFTER status;
+ALTER TABLE Project ADD COLUMN completion_percentage DECIMAL(5,2) DEFAULT 0 CHECK (completion_percentage >= 0 AND completion_percentage <= 100);
+
+-- =====================================================
 -- INDEXES - Performance Optimization
 -- =====================================================
 CREATE INDEX idx_project_status ON Project(status);
 CREATE INDEX idx_project_client ON Project(client_id);
 CREATE INDEX idx_project_dates ON Project(start_date, end_date);
+CREATE INDEX idx_project_priority ON Project(priority);
 CREATE INDEX idx_material_stock ON Material(current_stock);
 CREATE INDEX idx_material_reorder ON Material(current_stock, reorder_level);
 CREATE INDEX idx_attendance_date ON Attendance(date);
 CREATE INDEX idx_attendance_emp ON Attendance(emp_id, date);
+CREATE INDEX idx_attendance_status ON Attendance(status);
+CREATE INDEX idx_attendance_project ON Attendance(project_id, date);
 CREATE INDEX idx_payroll_status ON Payroll(payment_status);
 CREATE INDEX idx_payroll_date ON Payroll(pay_date);
 CREATE INDEX idx_material_usage_date ON Material_Usage(usage_date);
 CREATE INDEX idx_employee_role ON Employee(role);
+CREATE INDEX idx_employee_dept ON Employee(department);
+CREATE INDEX idx_audit_table ON Audit_Log(table_name, operation);
+CREATE INDEX idx_audit_date ON Audit_Log(changed_at);
+CREATE INDEX idx_summary_month ON Attendance_Summary(summary_month, summary_year);

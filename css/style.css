@@ -1242,3 +1242,118 @@ body {
 .items-center { align-items: center; }
 .justify-between { justify-content: space-between; }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
+/* =====================================================
+   ATTENDANCE TABS
+   ===================================================== */
+.attendance-tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 20px;
+    background: white;
+    padding: 6px;
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-sm);
+    border: 1px solid var(--border-light);
+}
+
+.att-tab {
+    flex: 1;
+    padding: 12px 20px;
+    border: none;
+    background: transparent;
+    border-radius: var(--radius-sm);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--secondary);
+    cursor: pointer;
+    transition: var(--transition);
+    font-family: inherit;
+    white-space: nowrap;
+}
+
+.att-tab:hover {
+    background: var(--light-2);
+    color: var(--dark);
+}
+
+.att-tab.active {
+    background: var(--gradient-primary);
+    color: white;
+    box-shadow: 0 4px 12px var(--primary-glow);
+}
+
+/* =====================================================
+   CONCEPT BADGES
+   ===================================================== */
+.concept-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    background: linear-gradient(135deg, #f0f9ff, #e0f2fe);
+    color: #0369a1;
+    border: 1px solid #bae6fd;
+    border-radius: 6px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    cursor: help;
+    transition: var(--transition);
+}
+
+.concept-badge:hover {
+    background: linear-gradient(135deg, #0369a1, #0284c7);
+    color: white;
+    border-color: #0369a1;
+    transform: translateY(-1px);
+}
+
+/* =====================================================
+   STAT NUMBER / LABEL (Attendance Summary)
+   ===================================================== */
+.stat-number {
+    font-size: 28px;
+    font-weight: 800;
+    color: var(--dark);
+    letter-spacing: -0.5px;
+}
+
+.stat-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-top: 4px;
+}
+
+/* Attendance marked row */
+.att-marked {
+    background: linear-gradient(135deg, #f0fdf4, #ecfdf5) !important;
+    border-left: 3px solid var(--success);
+}
+
+.att-marked:hover {
+    background: linear-gradient(135deg, #dcfce7, #d1fae5) !important;
+}
+
+/* Status select styling */
+.att-status-select {
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+/* Hours input styling */
+.hours-input, .overtime-input, .checkin-input, .checkout-input {
+    font-family: inherit;
+    font-size: 13px;
+    text-align: center;
+}
+
+.hours-input:focus, .overtime-input:focus, .checkin-input:focus, .checkout-input:focus {
+    outline: none;
+    border-color: var(--primary) !important;
+    box-shadow: 0 0 0 3px var(--primary-glow);
+}
